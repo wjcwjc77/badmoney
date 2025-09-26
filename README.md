@@ -46,7 +46,7 @@ func (wm *WorkerManager) GetBestWorker() *Worker {
 }
 ```
 
-#### 综合评分算法
+#### 综合评分
 ```go
 func (w *Worker) currentScore(now time.Time) float64 {
     base := float64(atomic.LoadInt64(&w.concurrency))           // 基础并发数
