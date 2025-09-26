@@ -1,0 +1,8 @@
+port: 8080
+workers:
+  - name: worker1
+    address: http://localhost:38081
+  - name: worker0
+    address: http://localhost:38080
+
+
