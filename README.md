@@ -1,13 +1,10 @@
 # 劣币驱逐良币问题解决方案
 
-## 问题分析
 
-### 原始问题
+### 1. 原始问题
 gateway选择worker时使用"最小并发"策略，但不健康的worker响应快、并发低，反而更容易被选中，导致"劣币驱逐良币"现象。
 
-### 分数计算机制
 
-#### 1. Least策略（原始问题）
 ```go
 func (wm *WorkerManager) GetLeastLoadedWorker() *Worker {
     var candidates []*Worker
@@ -28,7 +25,7 @@ func (wm *WorkerManager) GetLeastLoadedWorker() *Worker {
 }
 ```
 
-#### 2. Best策略（解决方案）
+### 2. 解决方案
 ```go
 func (wm *WorkerManager) GetBestWorker() *Worker {
     var bestCandidates []*Worker
@@ -49,7 +46,7 @@ func (wm *WorkerManager) GetBestWorker() *Worker {
 }
 ```
 
-### 综合评分算法
+#### 综合评分算法
 ```go
 func (w *Worker) currentScore(now time.Time) float64 {
     base := float64(atomic.LoadInt64(&w.concurrency))           // 基础并发数
@@ -68,55 +65,8 @@ func (w *Worker) currentScore(now time.Time) float64 {
 }
 ```
 
-## 核心机制实现
 
-### 1. 断路器（Circuit Breaker）
-```go
-func (w *Worker) RecordFailure() {
-    atomic.AddInt64(&w.failureCount, 1)
-    cf := atomic.AddInt64(&w.consecutiveFailures, 1)
-    if cf >= 2 {  // 连续失败阈值
-        // 熔断5秒
-        until := time.Now().Add(5 * time.Second).UnixNano()
-        atomic.StoreInt64(&w.circuitOpenUntilNano, until)
-    }
-}
-
-func (w *Worker) RecordSuccess(latency time.Duration) {
-    atomic.StoreInt64(&w.consecutiveFailures, 0)  // 重置连续失败计数
-}
-```
-
-**作用**：连续失败2次后熔断5秒，避免继续向故障节点发送请求。
-
-### 2. 延迟平滑机制
-```go
-func (w *Worker) RecordSuccess(latency time.Duration) {
-    current := latency.Microseconds()
-    prev := atomic.LoadInt64(&w.ewmaLatencyMicros)
-    var next int64
-    if prev <= 0 {
-        next = current
-    } else {
-        // 平滑因子 = 0.2，平滑延迟变化
-        next = int64(0.8*float64(prev) + 0.2*float64(current))
-    }
-    atomic.StoreInt64(&w.ewmaLatencyMicros, next)
-}
-```
-
-**作用**：平滑延迟变化，避免单次延迟波动影响选择，让响应慢的节点权重增加。通过加权平均的方式，让历史延迟数据影响当前评分。
-
-### 3. 错误惩罚
-```go
-score := base + latencyPenalty + cf  
-```
-
-**作用**：连续失败次数直接加到分数上，让经常出错的节点优先级降低。
-
-
-
-### 1. 验证问题存在
+### 3. 验证问题存在
 
 ```bash
 #启动两个worker：
@@ -140,9 +90,11 @@ bash before.sh
 
 共60次
 
-### 2. 验证解决方案
+### 4. 验证解决方案
 
-使用 best 策略测试：
+```bash
+bash after.sh
+```
 
 - 200（60次）
 - 502（0次）
